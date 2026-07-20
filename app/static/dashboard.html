@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Task Scheduler - Realtime Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      
+      --color-queued: #38bdf8;
+      --color-running: #a855f7;
+      --color-failed: #f43f5e;
+      --color-succeeded: #10b981;
+      --color-blocked: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .ws-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      background-color: #1e293b;
+      border: 1px solid var(--card-border);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: #64748b;
+    }
+
+    .status-dot.connected {
+      background-color: #10b981;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+    }
+
+    .status-dot.connecting {
+      background-color: #f59e0b;
+      animation: pulse 1.5s infinite;
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .stat-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-top: 4px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .stat-lbl {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      flex: 1;
+    }
+
+    @media (max-width: 1024px) {
+      .board {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .board {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .column {
+      background-color: rgba(30, 41, 59, 0.5);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .column-header {
+      padding: 16px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--card-border);
+      background-color: var(--card-bg);
+    }
+
+    .col-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .col-badge {
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--card-border);
+      color: var(--text-main);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .job-list {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      overflow-y: auto;
+      max-height: calc(100vh - 260px);
+    }
+
+    .job-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 14px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      animation: fadeIn 0.3s ease-in-out;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .job-card:hover {
+      transform: translateY(-2px);
+      border-color: #475569;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+
+    .job-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+    }
+
+    .job-card[data-status="queued"]::before { background-color: var(--color-queued); }
+    .job-card[data-status="running"]::before { background-color: var(--color-running); }
+    .job-card[data-status="succeeded"]::before { background-color: var(--color-succeeded); }
+    .job-card[data-status="failed"]::before { background-color: var(--color-failed); }
+    .job-card[data-status="dead_letter"]::before { background-color: var(--color-failed); }
+    .job-card[data-status="blocked"]::before { background-color: var(--color-blocked); }
+
+    .job-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .job-id {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .job-task {
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text-main);
+    }
+
+    .job-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      font-size: 0.75rem;
+    }
+
+    .tag {
+      background-color: rgba(51, 65, 85, 0.5);
+      border: 1px solid var(--card-border);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--text-muted);
+    }
+
+    .tag.status-blocked {
+      background-color: rgba(245, 158, 11, 0.15);
+      color: var(--color-blocked);
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+
+    .error-msg {
+      margin-top: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background-color: rgba(244, 63, 94, 0.1);
+      border: 1px solid rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+      font-size: 0.75rem;
+      font-family: 'JetBrains Mono', monospace;
+      word-break: break-all;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:#38bdf8;">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+      </svg>
+      <h1>Task Scheduler Live</h1>
+    </div>
+    <div class="ws-status">
+      <div id="ws-dot" class="status-dot connecting"></div>
+      <span id="ws-text">Connecting WebSocket...</span>
+    </div>
+  </header>
+
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-lbl">Total Jobs</div>
+      <div id="stat-total" class="stat-val">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">Queued</div>
+      <div id="stat-queued" class="stat-val" style="color:var(--color-queued);">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">Running</div>
+      <div id="stat-running" class="stat-val" style="color:var(--color-running);">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">Failed / Blocked</div>
+      <div id="stat-failed" class="stat-val" style="color:var(--color-failed);">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-lbl">Succeeded</div>
+      <div id="stat-succeeded" class="stat-val" style="color:var(--color-succeeded);">0</div>
+    </div>
+  </div>
+
+  <div class="board">
+    <!-- QUEUED COLUMN -->
+    <div class="column">
+      <div class="column-header">
+        <div class="col-title">
+          <span style="color: var(--color-queued);">&#9679;</span> Queued
+        </div>
+        <span id="count-queued" class="col-badge">0</span>
+      </div>
+      <div id="list-queued" class="job-list">
+        <div class="empty-state">No queued jobs</div>
+      </div>
+    </div>
+
+    <!-- RUNNING COLUMN -->
+    <div class="column">
+      <div class="column-header">
+        <div class="col-title">
+          <span style="color: var(--color-running);">&#9679;</span> Running
+        </div>
+        <span id="count-running" class="col-badge">0</span>
+      </div>
+      <div id="list-running" class="job-list">
+        <div class="empty-state">No running jobs</div>
+      </div>
+    </div>
+
+    <!-- FAILED / DEAD LETTER COLUMN -->
+    <div class="column">
+      <div class="column-header">
+        <div class="col-title">
+          <span style="color: var(--color-failed);">&#9679;</span> Failed / Dead Letter / Blocked
+        </div>
+        <span id="count-failed" class="col-badge">0</span>
+      </div>
+      <div id="list-failed" class="job-list">
+        <div class="empty-state">No failed jobs</div>
+      </div>
+    </div>
+
+    <!-- SUCCEEDED COLUMN -->
+    <div class="column">
+      <div class="column-header">
+        <div class="col-title">
+          <span style="color: var(--color-succeeded);">&#9679;</span> Succeeded
+        </div>
+        <span id="count-succeeded" class="col-badge">0</span>
+      </div>
+      <div id="list-succeeded" class="job-list">
+        <div class="empty-state">No succeeded jobs</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const jobs = new Map();
+
+    const wsDot = document.getElementById('ws-dot');
+    const wsText = document.getElementById('ws-text');
+
+    const containers = {
+      queued: document.getElementById('list-queued'),
+      running: document.getElementById('list-running'),
+      failed: document.getElementById('list-failed'),
+      succeeded: document.getElementById('list-succeeded')
+    };
+
+    const counts = {
+      queued: document.getElementById('count-queued'),
+      running: document.getElementById('count-running'),
+      failed: document.getElementById('count-failed'),
+      succeeded: document.getElementById('count-succeeded'),
+      total: document.getElementById('stat-total'),
+      statQueued: document.getElementById('stat-queued'),
+      statRunning: document.getElementById('stat-running'),
+      statFailed: document.getElementById('stat-failed'),
+      statSucceeded: document.getElementById('stat-succeeded')
+    };
+
+    function connectWebSocket() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/jobs`;
+
+      wsDot.className = 'status-dot connecting';
+      wsText.textContent = 'Connecting...';
+
+      const socket = new WebSocket(wsUrl);
+
+      socket.onopen = () => {
+        wsDot.className = 'status-dot connected';
+        wsText.textContent = 'Live Connected';
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.event === 'init') {
+            jobs.clear();
+            data.jobs.forEach(job => jobs.set(job.id, job));
+            renderAll();
+          } else if (data.event === 'job_updated') {
+            jobs.set(data.job.id, data.job);
+            renderAll();
+          }
+        } catch (err) {
+          console.error('WebSocket parse error:', err);
+        }
+      };
+
+      socket.onclose = () => {
+        wsDot.className = 'status-dot connecting';
+        wsText.textContent = 'Disconnected (Reconnecting...)';
+        setTimeout(connectWebSocket, 2000);
+      };
+
+      socket.onerror = (err) => {
+        console.error('WebSocket error:', err);
+        socket.close();
+      };
+    }
+
+    function getTargetColumn(status) {
+      if (status === 'queued') return 'queued';
+      if (status === 'running') return 'running';
+      if (status === 'succeeded') return 'succeeded';
+      return 'failed'; // failed, dead_letter, blocked
+    }
+
+    function createCardElement(job) {
+      const card = document.createElement('div');
+      card.className = 'job-card';
+      card.dataset.status = job.status;
+      card.id = `job-${job.id}`;
+
+      const shortId = job.id.substring(0, 8);
+      const isBlocked = job.status === 'blocked';
+      const isDeadLetter = job.status === 'dead_letter';
+
+      card.innerHTML = `
+        <div class="job-header">
+          <div class="job-task">${escapeHtml(job.task_name)}</div>
+          <div class="job-id">#${shortId}</div>
+        </div>
+        <div class="job-meta">
+          <span class="tag">Priority: ${job.priority}</span>
+          <span class="tag">Retries: ${job.retry_count}/${job.max_retries}</span>
+          ${isBlocked ? '<span class="tag status-blocked">BLOCKED</span>' : ''}
+          ${isDeadLetter ? '<span class="tag" style="background:rgba(244,63,94,0.2);color:#f43f5e;">DEAD LETTER</span>' : ''}
+        </div>
+        ${job.error_message ? `<div class="error-msg">${escapeHtml(job.error_message)}</div>` : ''}
+      `;
+
+      return card;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderAll() {
+      const grouped = {
+        queued: [],
+        running: [],
+        failed: [],
+        succeeded: []
+      };
+
+      jobs.forEach(job => {
+        const col = getTargetColumn(job.status);
+        grouped[col].push(job);
+      });
+
+      // Update counters
+      counts.total.textContent = jobs.size;
+      counts.statQueued.textContent = grouped.queued.length;
+      counts.statRunning.textContent = grouped.running.length;
+      counts.statFailed.textContent = grouped.failed.length;
+      counts.statSucceeded.textContent = grouped.succeeded.length;
+
+      counts.queued.textContent = grouped.queued.length;
+      counts.running.textContent = grouped.running.length;
+      counts.failed.textContent = grouped.failed.length;
+      counts.succeeded.textContent = grouped.succeeded.length;
+
+      // Render columns
+      for (const [colKey, container] of Object.entries(containers)) {
+        container.innerHTML = '';
+        const items = grouped[colKey];
+        if (items.length === 0) {
+          container.innerHTML = `<div class="empty-state">No ${colKey.replace('_', ' ')} jobs</div>`;
+        } else {
+          // Sort items by priority desc, created_at asc
+          items.sort((a, b) => b.priority - a.priority || new Date(a.created_at) - new Date(b.created_at));
+          items.forEach(job => {
+            container.appendChild(createCardElement(job));
+          });
+        }
+      }
+    }
+
+    connectWebSocket();
+  </script>
+</body>
+</html>

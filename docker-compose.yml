@@ -1,0 +1,77 @@
+services:
+
+  db:
+    image: postgres:16
+
+    environment:
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: scheduler
+      POSTGRES_DB: task_scheduler
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scheduler -d task_scheduler"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+
+  api:
+    build: .
+
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+    ports:
+      - "8000:8000"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      DATABASE_URL: postgresql+psycopg2://scheduler:scheduler@db:5432/task_scheduler
+
+    volumes:
+      - .:/app
+
+
+  worker:
+    build: .
+
+    command: python -u worker/worker.py
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      DATABASE_URL: postgresql+psycopg2://scheduler:scheduler@db:5432/task_scheduler
+
+    volumes:
+      - .:/app
+
+
+  reaper:
+    build: .
+
+    command: python -u reaper/reaper.py
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      DATABASE_URL: postgresql+psycopg2://scheduler:scheduler@db:5432/task_scheduler
+
+    volumes:
+      - .:/app
+
+
+volumes:
+  postgres_data:
